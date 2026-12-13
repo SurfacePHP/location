@@ -1,21 +1,41 @@
-# SurfacePHP Location
+<p align="center">
+  <a href="https://github.com/SurfacePHP/surface"><img src="docs/banner.svg" alt="SurfacePHP Location" width="100%"></a>
+</p>
 
-Optional MIT-licensed Android plugin for a one-shot foreground location.
+<p align="center"><strong>Get one foreground location fix without background tracking.</strong></p>
+
+<p align="center">
+  <a href="#installation">Installation</a> ·
+  <a href="#usage">Usage</a> ·
+  <a href="src/Location.php">PHP API</a> ·
+  <a href="https://github.com/SurfacePHP/surface/blob/main/docs/plugins.md">Plugin guide</a> ·
+  <a href="LICENSE">MIT</a>
+</p>
+
+## Installation
 
 ```sh
 composer require surfacephp/location
 ```
 
-From a foreground app action:
+Rebuild your app. [Platform support](https://github.com/SurfacePHP/surface/blob/main/docs/plugin-platforms.md)
+
+## Usage
+
+Request coordinates when the user taps Locate:
 
 ```php
 use Surface\Location\Location;
 
-Location::current()->then(
-    fn ($position) => print json_encode($position),
-    fn ($error) => print $error->getMessage(),
-);
+Location::current()->then(function ($position): void {
+    if ($position !== false) {
+        echo $position['latitude'], ', ', $position['longitude'];
+    }
+});
 ```
+
+<details>
+<summary>API notes and limitations</summary>
 
 Call the operation from an explicit foreground user action. Android asks for
 foreground location permission through the system dialog when necessary; approximate permission is
@@ -27,4 +47,5 @@ A single acquisition times out after 30 seconds and is cancelled if the
 app leaves the foreground. Permission denial or cancellation resolves to
 `false`. Disabled location services and unavailable providers reject the request. There is
 no background location permission, tracking service, or continuous updates.
-This plugin requires a packaged Android app with the plugin installed.
+
+</details>
