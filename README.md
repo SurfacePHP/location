@@ -5,6 +5,10 @@
 <p align="center"><strong>Get one foreground location fix without background tracking.</strong></p>
 
 <p align="center">
+  <a href="https://packagist.org/packages/surfacephp/location"><img alt="Packagist downloads" src="https://img.shields.io/packagist/dt/surfacephp/location?style=flat-square&amp;logo=packagist"></a>
+</p>
+
+<p align="center">
   <a href="#installation">Installation</a> ·
   <a href="#usage">Usage</a> ·
   <a href="src/Location.php">PHP API</a> ·
