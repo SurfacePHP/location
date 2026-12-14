@@ -25,6 +25,9 @@ composer require surfacephp/location
 
 Rebuild your app. [Platform support](https://github.com/SurfacePHP/surface/blob/main/docs/plugin-platforms.md)
 
+On iOS the development backend requests one foreground Core Location fix.
+Set `SURFACE_APPLE_NSLocationWhenInUseUsageDescription` to explain its purpose.
+
 ## Usage
 
 Request coordinates when the user taps Locate:
