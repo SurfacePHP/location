@@ -1,3 +1,3 @@
-# Linux location
+Linux current requests one user-approved fix from the XDG Location portal. Requires a portal backend supporting location and a working GeoClue provider. The request times out after 60 seconds.
 
-Unsupported: GeoClue requires an authorized desktop application identity and asynchronous provider integration. This backend does not have that integration and rejects location requests.
+Build with `cargo build --release --manifest-path native/linux/Cargo.toml`. Install the library in the SDK plugin cache for this target.

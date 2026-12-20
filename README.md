@@ -61,3 +61,8 @@ no background location permission, tracking service, or continuous updates.
 ## Sponsors
 
 **Fully funded by [Layeron](https://layeron.dev).** · [Open Collective](https://opencollective.com/surfacephp) · [Become a sponsor](https://github.com/SurfacePHP/surface#sponsors)
+
+
+## Desktop support
+
+Linux current requests one user-approved fix from the XDG Location portal. Requires a portal backend supporting location and a working GeoClue provider. The request times out after 60 seconds.
