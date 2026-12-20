@@ -3,6 +3,8 @@ package dev.surfacephp.plugins.location;
 import android.Manifest;
 import android.app.Activity;
 import android.app.Application;
+import android.content.Intent;
+import android.provider.Settings;
 import android.content.pm.PackageManager;
 import android.location.Location;
 import android.location.LocationManager;
@@ -16,6 +18,19 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 public final class LocationPlugin implements SurfacePlugin {
+    private static final int ENABLE = 0x6e22;
+    private Consumer<JSONObject> enabling;
+    private LocationManager requested;
+
+    @Override public void onActivityResult(int code, int result, Intent data) {
+        if (code != ENABLE || enabling == null) return;
+        Consumer<JSONObject> done = enabling;
+        LocationManager manager = requested;
+        enabling = null;
+        requested = null;
+        done.accept(enabled(manager.isLocationEnabled()));
+    }
+
     private static final int PERMISSION_REQUEST = 4202;
     private static final long TIMEOUT_MS = 30_000;
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -51,6 +66,25 @@ public final class LocationPlugin implements SurfacePlugin {
 
     @Override
     public void call(Activity activity, String operation, JSONObject payload, Consumer<JSONObject> complete) {
+        if ("requestEnable".equals(operation)) {
+            if (enabling != null || pending != null) {
+                complete.accept(error("Location request pending"));
+                return;
+            }
+            LocationManager manager = activity.getSystemService(LocationManager.class);
+            if (manager.isLocationEnabled()) {
+                complete.accept(enabled(true));
+                return;
+            }
+            try {
+                activity.startActivityForResult(new Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS), ENABLE);
+                requested = manager;
+                enabling = complete;
+            } catch (RuntimeException unavailable) {
+                complete.accept(error("Location settings unavailable"));
+            }
+            return;
+        }
         if (!operation.equals("current")) {
             complete.accept(error("Unknown location operation"));
             return;
@@ -174,8 +208,12 @@ public final class LocationPlugin implements SurfacePlugin {
     }
 
     private static JSONObject declined() {
+        return enabled(false);
+    }
+
+    private static JSONObject enabled(boolean value) {
         try {
-            return new JSONObject().put("ok", true).put("value", false);
+            return new JSONObject().put("ok", true).put("value", value);
         } catch (JSONException impossible) {
             throw new IllegalStateException(impossible);
         }
