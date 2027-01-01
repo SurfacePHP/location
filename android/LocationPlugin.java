@@ -18,20 +18,30 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 public final class LocationPlugin implements SurfacePlugin {
-    private static final int ENABLE = 0x6e22;
+    private static int serial;
+    private int settingsCode, permissionCode;
     private Consumer<JSONObject> enabling;
     private LocationManager requested;
+    private final Runnable settingsTimeout = () -> finishSettings(error("Location settings timed out"));
 
     @Override public void onActivityResult(int code, int result, Intent data) {
-        if (code != ENABLE || enabling == null) return;
-        Consumer<JSONObject> done = enabling;
-        LocationManager manager = requested;
-        enabling = null;
-        requested = null;
-        done.accept(enabled(manager.isLocationEnabled()));
+        if (code != settingsCode || enabling == null) return;
+        try {
+            finishSettings(enabled(requested.isLocationEnabled()));
+        } catch (RuntimeException failure) {
+            finishSettings(error("Location settings unavailable"));
+        }
     }
 
-    private static final int PERMISSION_REQUEST = 4202;
+    private void finishSettings(JSONObject result) {
+        if (enabling == null) return;
+        Consumer<JSONObject> done = enabling;
+        enabling = null;
+        requested = null;
+        handler.removeCallbacks(settingsTimeout);
+        done.accept(result);
+    }
+
     private static final long TIMEOUT_MS = 30_000;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private Consumer<JSONObject> pending;
@@ -71,17 +81,18 @@ public final class LocationPlugin implements SurfacePlugin {
                 complete.accept(error("Location request pending"));
                 return;
             }
-            LocationManager manager = activity.getSystemService(LocationManager.class);
-            if (manager.isLocationEnabled()) {
-                complete.accept(enabled(true));
-                return;
-            }
+            enabling = complete;
             try {
-                activity.startActivityForResult(new Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS), ENABLE);
-                requested = manager;
-                enabling = complete;
+                requested = activity.getSystemService(LocationManager.class);
+                if (requested.isLocationEnabled()) {
+                    finishSettings(enabled(true));
+                    return;
+                }
+                settingsCode = 0x7100 | (++serial & 0xff);
+                handler.postDelayed(settingsTimeout, 120_000);
+                activity.startActivityForResult(new Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS), settingsCode);
             } catch (RuntimeException unavailable) {
-                complete.accept(error("Location settings unavailable"));
+                finishSettings(error("Location settings unavailable"));
             }
             return;
         }
@@ -89,7 +100,7 @@ public final class LocationPlugin implements SurfacePlugin {
             complete.accept(error("Unknown location operation"));
             return;
         }
-        if (pending != null || !activity.hasWindowFocus()) {
+        if (pending != null || enabling != null || !activity.hasWindowFocus()) {
             complete.accept(error("Location requires an active foreground Activity"));
             return;
         }
@@ -110,9 +121,11 @@ public final class LocationPlugin implements SurfacePlugin {
             if (permitted(activity)) {
                 beginLocation(activity);
             } else {
+                permissionCode = 0x7200 | (++serial & 0xff);
+                handler.postDelayed(timeout, 120_000);
                 activity.requestPermissions(new String[]{
                     Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION
-                }, PERMISSION_REQUEST);
+                }, permissionCode);
             }
         } catch (RuntimeException failure) {
             finish(error("Location permission request failed"));
@@ -121,9 +134,9 @@ public final class LocationPlugin implements SurfacePlugin {
 
     @Override
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
-        if (requestCode != PERMISSION_REQUEST || pending == null) return;
+        if (requestCode != permissionCode || pending == null || authorized) return;
         Activity activity = owner;
-        if (grantResults.length == 0 || !permitted(activity)) {
+        if (grantResults.length == 0 || permissions.length != grantResults.length || !permitted(activity)) {
             finish(declined());
             return;
         }
@@ -132,6 +145,7 @@ public final class LocationPlugin implements SurfacePlugin {
 
     private void beginLocation(Activity activity) {
         authorized = true;
+        handler.removeCallbacks(timeout);
         handler.postDelayed(timeout, TIMEOUT_MS);
         if (resumed) locate(activity);
     }
@@ -170,6 +184,13 @@ public final class LocationPlugin implements SurfacePlugin {
             finish(error("Current location is unavailable"));
             return;
         }
+        if (!Double.isFinite(location.getLatitude()) || Math.abs(location.getLatitude()) > 90
+                || !Double.isFinite(location.getLongitude()) || Math.abs(location.getLongitude()) > 180
+                || location.getTime() <= 0 || (location.hasAccuracy()
+                    && (!Float.isFinite(location.getAccuracy()) || location.getAccuracy() < 0))) {
+            finish(error("Invalid location received"));
+            return;
+        }
         try {
             JSONObject value = new JSONObject()
                 .put("latitude", location.getLatitude())
@@ -192,11 +213,17 @@ public final class LocationPlugin implements SurfacePlugin {
         if (cancellation != null) {
             CancellationSignal request = cancellation;
             cancellation = null;
-            request.cancel();
+            try { request.cancel(); } catch (RuntimeException ignored) {}
         }
-        owner.unregisterActivityLifecycleCallbacks(lifecycle);
+        Activity activity = owner;
         owner = null;
+        try { activity.unregisterActivityLifecycleCallbacks(lifecycle); } catch (RuntimeException ignored) {}
         complete.accept(result);
+    }
+
+    @Override public void onHostDestroyed() {
+        finishSettings(error("Location host destroyed"));
+        finish(declined());
     }
 
     private static JSONObject error(String message) {

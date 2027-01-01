@@ -19,6 +19,8 @@
 
 ## Installation
 
+With the offline 1.0.0 SDK, run `surface plugin add location`. With Composer:
+
 ```sh
 composer require surfacephp/location
 ```
@@ -35,11 +37,12 @@ Request coordinates when the user taps Locate:
 ```php
 use Surface\Location\Location;
 
-Location::current()->then(function ($position): void {
-    if ($position !== false) {
-        echo $position['latitude'], ', ', $position['longitude'];
-    }
-});
+Location::current()->then(
+    static function ($position): void {
+        echo $position === false ? 'Cancelled' : "Accuracy: {$position['accuracy']} m";
+    },
+    static fn(Throwable $error) => print('Location unavailable'),
+);
 ```
 
 <details>
@@ -56,6 +59,12 @@ app leaves the foreground. Permission denial or cancellation resolves to
 `false`. Disabled location services and unavailable providers reject the request. There is
 no background location permission, tracking service, or continuous updates.
 
+`Location::requestEnable()` opens Android's location settings when needed.
+It resolves to the service state when you return. In 1.0.0 the settings
+screen and permission dialog each have a 120-second deadline. A timeout or
+invalid fix rejects the request. `tests/android-actions.php` in the SDK checks
+denial, disabled services, opening settings and two synthetic foreground fixes.
+
 </details>
 
 ## Sponsors
@@ -65,4 +74,27 @@ no background location permission, tracking service, or continuous updates.
 
 ## Desktop support
 
-Linux current requests one user-approved fix from the XDG Location portal. Requires a portal backend supporting location and a working GeoClue provider. The request times out after 60 seconds.
+On Linux `current()` requests one user-approved fix from the XDG Location
+portal. Install a portal backend supporting location and a working GeoClue
+provider. The request times out after 60 seconds. `requestEnable()` is
+Android-only. On Windows and macOS allow the app to use location in system
+privacy settings. Check availability in the foreground and handle provider
+failure before retrying.
+
+## Migration
+
+Rebuild with the 1.0.0 desktop library. Linux now resolves a cancelled
+portal request to `false`, validates the coordinates and preserves fractional
+seconds as milliseconds. Each call has a separate session which is closed on
+success, error, timeout and normal exit. `tests/linux-portals.php` exercises
+these cases using synthetic positions on a private session bus.
+
+On iOS and macOS, each `current()` request has a 60-second deadline.
+Rebuild both clients to reject invalid coordinates, accuracy or timestamps
+and to release the location manager on every exit. Denying permission now
+resolves to `false` on macOS, as it does on iOS. Also check for `false`
+when returning from the background on iOS. Only request a fix while the
+app is active. Closing either Apple host stops the manager and detaches
+its delegate. Provider errors and timeouts
+still reject. `tests/apple-callbacks.php --package location` in the SDK
+exercises synthetic fixes and late delegate calls.
